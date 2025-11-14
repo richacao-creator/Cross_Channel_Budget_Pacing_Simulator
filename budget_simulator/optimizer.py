@@ -50,9 +50,9 @@ class BudgetOptimizer:
             spent_so_far
         )
         
-        # Apply corrections based on pacing
+        # Apply corrections based on pacing and performance
         if actual_performance:
-            allocation = self._apply_pacing_corrections(
+            allocation = self._apply_performance_adjustments(
                 allocation,
                 total_budget,
                 channels,
@@ -61,6 +61,95 @@ class BudgetOptimizer:
                 spent_so_far,
                 actual_performance
             )
+        
+        return allocation
+    
+    def _apply_performance_adjustments(
+        self,
+        allocation: Dict[str, float],
+        total_budget: float,
+        channels: List[Channel],
+        time_periods: List[datetime],
+        current_period: int,
+        spent_so_far: Dict[str, float],
+        actual_performance: Dict[str, float]
+    ) -> Dict[str, float]:
+        """
+        Adjust allocation based on actual performance metrics.
+        Channels with better ROAS get more budget, channels with worse ROAS get less.
+        """
+        remaining_periods = len(time_periods) - current_period
+        if remaining_periods <= 0:
+            return allocation
+        
+        total_spent = sum(spent_so_far.values())
+        remaining_budget = total_budget - total_spent
+        
+        # Calculate performance-based adjustments
+        # First, apply pacing corrections
+        allocation = self._apply_pacing_corrections(
+            allocation,
+            total_budget,
+            channels,
+            time_periods,
+            current_period,
+            spent_so_far,
+            actual_performance
+        )
+        
+        # Then, adjust based on performance (ROAS)
+        # Only adjust if we have performance data for multiple channels
+        channels_with_performance = [
+            ch for ch in channels 
+            if ch.name in actual_performance and actual_performance[ch.name] > 0
+        ]
+        
+        if len(channels_with_performance) >= 2:
+            # Calculate average ROAS
+            avg_roas = sum(actual_performance[ch.name] for ch in channels_with_performance) / len(channels_with_performance)
+            
+            # Adjust allocation based on performance relative to average
+            performance_adjusted = {}
+            total_adjusted = 0.0
+            
+            for channel in channels:
+                base_allocation = allocation.get(channel.name, 0.0)
+                
+                if channel.name in actual_performance and actual_performance[channel.name] > 0:
+                    # Calculate performance multiplier
+                    roas = actual_performance[channel.name]
+                    performance_ratio = roas / avg_roas if avg_roas > 0 else 1.0
+                    
+                    # Apply adjustment: better performers get up to 1.5x, worse get down to 0.7x
+                    # But be conservative to avoid extreme swings
+                    adjustment_factor = max(0.7, min(1.5, performance_ratio))
+                    
+                    # Only apply significant adjustments if performance difference is meaningful
+                    if abs(performance_ratio - 1.0) > 0.1:  # At least 10% difference
+                        adjusted = base_allocation * adjustment_factor
+                    else:
+                        adjusted = base_allocation
+                else:
+                    adjusted = base_allocation
+                
+                # Apply constraints
+                if channel.max_daily_budget:
+                    max_hourly = channel.max_daily_budget / 24.0
+                    adjusted = min(adjusted, max_hourly)
+                if channel.min_daily_budget:
+                    min_hourly = channel.min_daily_budget / 24.0
+                    adjusted = max(adjusted, min_hourly)
+                
+                performance_adjusted[channel.name] = adjusted
+                total_adjusted += adjusted
+            
+            # Normalize to use available budget
+            if total_adjusted > 0 and total_adjusted < remaining_budget:
+                scale_factor = min(remaining_budget / total_adjusted, 1.2)  # Cap at 20% increase
+                for channel_name in performance_adjusted:
+                    performance_adjusted[channel_name] *= scale_factor
+            
+            return performance_adjusted
         
         return allocation
     

@@ -9,7 +9,7 @@ from .pacing_strategy import (
     LinearProgrammingPacingStrategy
 )
 from .optimizer import BudgetOptimizer
-from .scheduler import BudgetScheduler, ScheduleEntry
+from .scheduler import BudgetScheduler, ScheduleEntry, PerformanceMetrics
 from .logger import BudgetLogger
 from .simulator import BudgetSimulator
 
@@ -24,6 +24,7 @@ __all__ = [
     "BudgetOptimizer",
     "BudgetScheduler",
     "ScheduleEntry",
+    "PerformanceMetrics",
     "BudgetLogger",
     "BudgetSimulator"
 ]

@@ -244,6 +244,27 @@
                         <canvas id="pacingRatioChart"></canvas>
                     </div>
                 </div>
+                
+                <div class="chart-container">
+                    <h2>Performance: Clicks by Channel</h2>
+                    <div class="chart-wrapper">
+                        <canvas id="clicksChart"></canvas>
+                    </div>
+                </div>
+                
+                <div class="chart-container">
+                    <h2>Performance: ROAS by Channel</h2>
+                    <div class="chart-wrapper">
+                        <canvas id="roasChart"></canvas>
+                    </div>
+                </div>
+                
+                <div class="chart-container">
+                    <h2>Performance: Conversions by Channel</h2>
+                    <div class="chart-wrapper">
+                        <canvas id="conversionsChart"></canvas>
+                    </div>
+                </div>
             </div>
             
             <div class="channel-breakdown" id="channelBreakdown"></div>
@@ -319,6 +340,9 @@
             updateCumulativeChart(data);
             updatePacingChart(data);
             updatePacingRatioChart(data);
+            updateClicksChart(data);
+            updateRoasChart(data);
+            updateConversionsChart(data);
             
             // Update channel breakdown
             updateChannelBreakdown(data);
@@ -698,6 +722,245 @@
             }
             
             breakdown.innerHTML = html;
+        }
+        
+        function updateClicksChart(data) {
+            const ctx = document.getElementById('clicksChart').getContext('2d');
+            
+            if (charts.clicks) {
+                charts.clicks.destroy();
+            }
+            
+            const datasets = data.channel_names.map((channel, idx) => {
+                const colors = ['#667eea', '#764ba2', '#f093fb', '#4facfe'];
+                return {
+                    label: channel,
+                    data: data.performance[channel].clicks,
+                    borderColor: colors[idx % colors.length],
+                    backgroundColor: colors[idx % colors.length] + '20',
+                    borderWidth: 2,
+                    fill: false,
+                    tension: 0.4
+                };
+            });
+            
+            charts.clicks = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.periods.map(p => {
+                        const date = new Date(p);
+                        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit' });
+                    }),
+                    datasets: datasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        intersect: false,
+                        mode: 'index'
+                    },
+                    scales: {
+                        x: {
+                            type: 'category',
+                            ticks: {
+                                maxRotation: 45,
+                                minRotation: 45,
+                                maxTicksLimit: 30,
+                                callback: function(value, index) {
+                                    if (index === 0 || index % 12 === 0 || index === data.periods.length - 1) {
+                                        const date = new Date(data.periods[index]);
+                                        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit' });
+                                    }
+                                    return '';
+                                }
+                            },
+                            min: 0,
+                            max: data.periods.length - 1
+                        },
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                stepSize: 1,
+                                callback: function(value) {
+                                    return Math.round(value);
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'top'
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return context.dataset.label + ': ' + context.parsed.y + ' clicks';
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        
+        function updateRoasChart(data) {
+            const ctx = document.getElementById('roasChart').getContext('2d');
+            
+            if (charts.roas) {
+                charts.roas.destroy();
+            }
+            
+            const datasets = data.channel_names.map((channel, idx) => {
+                const colors = ['#667eea', '#764ba2', '#f093fb', '#4facfe'];
+                return {
+                    label: channel,
+                    data: data.performance[channel].roas,
+                    borderColor: colors[idx % colors.length],
+                    backgroundColor: colors[idx % colors.length] + '20',
+                    borderWidth: 2,
+                    fill: false,
+                    tension: 0.4
+                };
+            });
+            
+            charts.roas = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.periods.map(p => {
+                        const date = new Date(p);
+                        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit' });
+                    }),
+                    datasets: datasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        intersect: false,
+                        mode: 'index'
+                    },
+                    scales: {
+                        x: {
+                            type: 'category',
+                            ticks: {
+                                maxRotation: 45,
+                                minRotation: 45,
+                                maxTicksLimit: 30,
+                                callback: function(value, index) {
+                                    if (index === 0 || index % 12 === 0 || index === data.periods.length - 1) {
+                                        const date = new Date(data.periods[index]);
+                                        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit' });
+                                    }
+                                    return '';
+                                }
+                            },
+                            min: 0,
+                            max: data.periods.length - 1
+                        },
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: function(value) {
+                                    return value.toFixed(2) + 'x';
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'top'
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return context.dataset.label + ': ' + context.parsed.y.toFixed(2) + 'x ROAS';
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        
+        function updateConversionsChart(data) {
+            const ctx = document.getElementById('conversionsChart').getContext('2d');
+            
+            if (charts.conversions) {
+                charts.conversions.destroy();
+            }
+            
+            const datasets = data.channel_names.map((channel, idx) => {
+                const colors = ['#667eea', '#764ba2', '#f093fb', '#4facfe'];
+                return {
+                    label: channel,
+                    data: data.performance[channel].conversions,
+                    borderColor: colors[idx % colors.length],
+                    backgroundColor: colors[idx % colors.length] + '20',
+                    borderWidth: 2,
+                    fill: false,
+                    tension: 0.4
+                };
+            });
+            
+            charts.conversions = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.periods.map(p => {
+                        const date = new Date(p);
+                        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit' });
+                    }),
+                    datasets: datasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        intersect: false,
+                        mode: 'index'
+                    },
+                    scales: {
+                        x: {
+                            type: 'category',
+                            ticks: {
+                                maxRotation: 45,
+                                minRotation: 45,
+                                maxTicksLimit: 30,
+                                callback: function(value, index) {
+                                    if (index === 0 || index % 12 === 0 || index === data.periods.length - 1) {
+                                        const date = new Date(data.periods[index]);
+                                        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit' });
+                                    }
+                                    return '';
+                                }
+                            },
+                            min: 0,
+                            max: data.periods.length - 1
+                        },
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                stepSize: 1,
+                                callback: function(value) {
+                                    return Math.round(value);
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'top'
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return context.dataset.label + ': ' + context.parsed.y + ' conversions';
+                                }
+                            }
+                        }
+                    }
+                }
+            });
         }
     </script>
 </body>

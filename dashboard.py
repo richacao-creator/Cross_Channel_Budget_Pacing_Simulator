@@ -115,6 +115,41 @@ def run_all_simulations():
             actual = entry.total_cumulative_spent
             pacing_ratios.append(actual / expected if expected > 0 else 1.0)
         
+        # Performance metrics
+        performance_data = {}
+        for channel in channel_names:
+            performance_data[channel] = {
+                'clicks': [],
+                'impressions': [],
+                'conversions': [],
+                'ctr': [],
+                'conversion_rate': [],
+                'cpc': [],
+                'roas': [],
+                'revenue': []
+            }
+            for entry in schedule:
+                perf = entry.performance.get(channel)
+                if perf:
+                    performance_data[channel]['clicks'].append(perf.clicks)
+                    performance_data[channel]['impressions'].append(perf.impressions)
+                    performance_data[channel]['conversions'].append(perf.conversions)
+                    performance_data[channel]['ctr'].append(perf.ctr)
+                    performance_data[channel]['conversion_rate'].append(perf.conversion_rate)
+                    performance_data[channel]['cpc'].append(perf.cpc)
+                    performance_data[channel]['roas'].append(perf.roas)
+                    performance_data[channel]['revenue'].append(perf.revenue)
+                else:
+                    # No performance data for this period
+                    performance_data[channel]['clicks'].append(0)
+                    performance_data[channel]['impressions'].append(0)
+                    performance_data[channel]['conversions'].append(0)
+                    performance_data[channel]['ctr'].append(0.0)
+                    performance_data[channel]['conversion_rate'].append(0.0)
+                    performance_data[channel]['cpc'].append(0.0)
+                    performance_data[channel]['roas'].append(0.0)
+                    performance_data[channel]['revenue'].append(0.0)
+        
         results[strategy_key] = {
             "name": strategy_name,
             "summary": summary,
@@ -125,7 +160,8 @@ def run_all_simulations():
             "total_cumulative": total_cumulative,
             "expected_spent": expected_spent,
             "pacing_ratios": pacing_ratios,
-            "total_budget": total_budget
+            "total_budget": total_budget,
+            "performance": performance_data
         }
     
     return results

@@ -1,11 +1,24 @@
 """Time-based scheduling for budget allocation."""
 
-from typing import List, Dict, Tuple
+from typing import List, Dict, Tuple, Optional
 from datetime import datetime, timedelta
 from dataclasses import dataclass, field
 
 from .channel import Channel
 from .optimizer import BudgetOptimizer
+
+
+@dataclass
+class PerformanceMetrics:
+    """Performance metrics for a channel in a time period."""
+    clicks: int = 0
+    impressions: int = 0
+    conversions: int = 0
+    ctr: float = 0.0  # Click-through rate
+    conversion_rate: float = 0.0
+    cpc: float = 0.0  # Cost per click
+    roas: float = 0.0  # Return on ad spend
+    revenue: float = 0.0
 
 
 @dataclass
@@ -17,6 +30,7 @@ class AllocationRecord:
     spent: float
     roas: float = 0.0
     pacing_ratio: float = 1.0
+    performance: Optional[PerformanceMetrics] = None
 
 
 @dataclass
@@ -27,6 +41,7 @@ class ScheduleEntry:
     total_allocated: float
     cumulative_spent: Dict[str, float]
     total_cumulative_spent: float
+    performance: Dict[str, PerformanceMetrics] = field(default_factory=dict)  # channel -> metrics
 
 
 class BudgetScheduler:
@@ -71,6 +86,17 @@ class BudgetScheduler:
         schedule = []
         spent_so_far = {ch.name: 0.0 for ch in channels}
         actual_performance = {ch.name: 0.0 for ch in channels}
+        # Track cumulative performance metrics for each channel
+        cumulative_performance = {
+            ch.name: {
+                'clicks': 0,
+                'impressions': 0,
+                'conversions': 0,
+                'revenue': 0.0,
+                'total_spend': 0.0
+            }
+            for ch in channels
+        }
         
         for i, period in enumerate(time_periods):
             # Get allocation for this period
@@ -86,11 +112,35 @@ class BudgetScheduler:
             # Simulate spending (with some variance)
             spent_this_period = self._simulate_spending(allocation, channels)
             
-            # Calculate performance
+            # Simulate and track performance metrics
+            period_performance = {}
             for channel in channels:
                 if spent_this_period[channel.name] > 0:
-                    roas = channel.calculate_roas(spent_this_period[channel.name])
-                    actual_performance[channel.name] = roas
+                    # Generate performance metrics based on spend
+                    metrics = self._simulate_performance(
+                        channel, 
+                        spent_this_period[channel.name],
+                        cumulative_performance[channel.name]
+                    )
+                    period_performance[channel.name] = metrics
+                    
+                    # Update cumulative performance
+                    cumulative_performance[channel.name]['clicks'] += metrics.clicks
+                    cumulative_performance[channel.name]['impressions'] += metrics.impressions
+                    cumulative_performance[channel.name]['conversions'] += metrics.conversions
+                    cumulative_performance[channel.name]['revenue'] += metrics.revenue
+                    cumulative_performance[channel.name]['total_spend'] += spent_this_period[channel.name]
+                    
+                    # Calculate actual ROAS from performance
+                    if cumulative_performance[channel.name]['total_spend'] > 0:
+                        actual_roas = (
+                            cumulative_performance[channel.name]['revenue'] / 
+                            cumulative_performance[channel.name]['total_spend']
+                        )
+                    else:
+                        actual_roas = metrics.roas
+                    
+                    actual_performance[channel.name] = actual_roas
                     
                     # Record
                     record = AllocationRecord(
@@ -98,7 +148,8 @@ class BudgetScheduler:
                         channel=channel.name,
                         allocated=allocation[channel.name],
                         spent=spent_this_period[channel.name],
-                        roas=roas
+                        roas=actual_roas,
+                        performance=metrics
                     )
                     self.records.append(record)
             
@@ -117,7 +168,8 @@ class BudgetScheduler:
                 allocations=allocation.copy(),
                 total_allocated=sum(allocation.values()),
                 cumulative_spent=spent_so_far.copy(),
-                total_cumulative_spent=sum(spent_so_far.values())
+                total_cumulative_spent=sum(spent_so_far.values()),
+                performance=period_performance.copy()
             )
             schedule.append(entry)
         
@@ -175,4 +227,67 @@ class BudgetScheduler:
             spent[channel.name] = max(0.0, actual_spent)  # Ensure non-negative
         
         return spent
+    
+    def _simulate_performance(
+        self,
+        channel: Channel,
+        spend: float,
+        cumulative: Dict
+    ) -> PerformanceMetrics:
+        """
+        Simulate click performance metrics based on spend and channel characteristics.
+        
+        Args:
+            channel: Channel to simulate performance for
+            spend: Amount spent in this period
+            cumulative: Cumulative performance metrics for this channel
+            
+        Returns:
+            PerformanceMetrics for this period
+        """
+        import random
+        
+        # Calculate base clicks from spend and CPC (with variance)
+        base_cpc = channel.base_cpc
+        cpc_variance = random.uniform(0.85, 1.15)  # CPC can vary
+        actual_cpc = base_cpc * cpc_variance
+        
+        clicks = int(spend / actual_cpc) if actual_cpc > 0 else 0
+        
+        # Calculate impressions from clicks and CTR (with variance)
+        base_ctr = channel.base_ctr
+        ctr_variance = random.uniform(0.80, 1.20)  # CTR can vary significantly
+        actual_ctr = base_ctr * ctr_variance
+        actual_ctr = max(0.001, min(0.50, actual_ctr))  # Keep CTR reasonable
+        
+        impressions = int(clicks / actual_ctr) if actual_ctr > 0 else 0
+        
+        # Calculate conversions from clicks and conversion rate (with variance)
+        base_conv_rate = channel.base_conversion_rate
+        conv_variance = random.uniform(0.70, 1.30)  # Conversion rate can vary
+        actual_conv_rate = base_conv_rate * conv_variance
+        actual_conv_rate = max(0.001, min(0.20, actual_conv_rate))  # Keep conversion rate reasonable
+        
+        conversions = int(clicks * actual_conv_rate) if clicks > 0 else 0
+        
+        # Calculate revenue (assuming $100 per conversion)
+        revenue_per_conversion = 100.0
+        revenue = conversions * revenue_per_conversion
+        
+        # Calculate actual metrics
+        actual_ctr_calc = clicks / impressions if impressions > 0 else 0.0
+        actual_conv_rate_calc = conversions / clicks if clicks > 0 else 0.0
+        actual_cpc_calc = spend / clicks if clicks > 0 else actual_cpc
+        roas = revenue / spend if spend > 0 else 0.0
+        
+        return PerformanceMetrics(
+            clicks=clicks,
+            impressions=impressions,
+            conversions=conversions,
+            ctr=actual_ctr_calc,
+            conversion_rate=actual_conv_rate_calc,
+            cpc=actual_cpc_calc,
+            roas=roas,
+            revenue=revenue
+        )
 
