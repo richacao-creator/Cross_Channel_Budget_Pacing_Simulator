@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Budget Pacing Simulator Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        
+        .header h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            color: #666;
+        }
+        
+        .controls {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        
+        .strategy-tabs {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        
+        .strategy-tab {
+            padding: 12px 24px;
+            border: 2px solid #667eea;
+            background: white;
+            color: #667eea;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+        
+        .strategy-tab:hover {
+            background: #667eea;
+            color: white;
+        }
+        
+        .strategy-tab.active {
+            background: #667eea;
+            color: white;
+        }
+        
+        .refresh-btn {
+            margin-top: 15px;
+            padding: 12px 24px;
+            background: #10b981;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+        
+        .refresh-btn:hover {
+            background: #059669;
+        }
+        
+        .summary-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .summary-card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        
+        .summary-card h3 {
+            color: #666;
+            font-size: 14px;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .summary-card .value {
+            color: #333;
+            font-size: 28px;
+            font-weight: bold;
+        }
+        
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(600px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .chart-container {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        
+        .chart-container h2 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 18px;
+        }
+        
+        .chart-wrapper {
+            position: relative;
+            height: 400px;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: white;
+            font-size: 18px;
+        }
+        
+        .error {
+            background: #ef4444;
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        
+        .channel-breakdown {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        
+        .channel-breakdown h2 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 18px;
+        }
+        
+        .channel-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 12px;
+            margin-bottom: 8px;
+            background: #f9fafb;
+            border-radius: 5px;
+        }
+        
+        .channel-name {
+            font-weight: 600;
+            color: #333;
+        }
+        
+        .channel-amount {
+            color: #667eea;
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📊 Cross-Channel Budget Pacing Simulator</h1>
+            <p>Interactive dashboard for analyzing budget allocation across multiple advertising channels</p>
+        </div>
+        
+        <div class="controls">
+            <div class="strategy-tabs" id="strategyTabs">
+                <button class="strategy-tab active" data-strategy="even">Even Pacing</button>
+                <button class="strategy-tab" data-strategy="weighted">Weighted Pacing</button>
+                <button class="strategy-tab" data-strategy="performance">Performance-Based</button>
+                <button class="strategy-tab" data-strategy="optimization">LP Optimization</button>
+            </div>
+            <button class="refresh-btn" onclick="refreshSimulations()">🔄 Refresh Simulations</button>
+        </div>
+        
+        <div id="loading" class="loading">Loading simulation data...</div>
+        <div id="error" class="error" style="display: none;"></div>
+        
+        <div id="dashboard" style="display: none;">
+            <div class="summary-cards" id="summaryCards"></div>
+            
+            <div class="charts-grid">
+                <div class="chart-container">
+                    <h2>Budget Allocation by Channel</h2>
+                    <div class="chart-wrapper">
+                        <canvas id="allocationChart"></canvas>
+                    </div>
+                </div>
+                
+                <div class="chart-container">
+                    <h2>Cumulative Spending by Channel</h2>
+                    <div class="chart-wrapper">
+                        <canvas id="cumulativeChart"></canvas>
+                    </div>
+                </div>
+                
+                <div class="chart-container">
+                    <h2>Pacing: Actual vs Expected</h2>
+                    <div class="chart-wrapper">
+                        <canvas id="pacingChart"></canvas>
+                    </div>
+                </div>
+                
+                <div class="chart-container">
+                    <h2>Pacing Ratio Over Time</h2>
+                    <div class="chart-wrapper">
+                        <canvas id="pacingRatioChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="channel-breakdown" id="channelBreakdown"></div>
+        </div>
+    </div>
+    
+    <script>
+        let charts = {};
+        let currentStrategy = 'even';
+        let simulationData = null;
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            loadSimulations();
+            setupStrategyTabs();
+        });
+        
+        function setupStrategyTabs() {
+            document.querySelectorAll('.strategy-tab').forEach(tab => {
+                tab.addEventListener('click', function() {
+                    document.querySelectorAll('.strategy-tab').forEach(t => t.classList.remove('active'));
+                    this.classList.add('active');
+                    currentStrategy = this.dataset.strategy;
+                    updateDashboard();
+                });
+            });
+        }
+        
+        async function loadSimulations() {
+            try {
+                const response = await fetch('/api/simulations');
+                if (!response.ok) {
+                    throw new Error('No simulation data found');
+                }
+                simulationData = await response.json();
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('dashboard').style.display = 'block';
+                updateDashboard();
+            } catch (error) {
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('error').style.display = 'block';
+                document.getElementById('error').textContent = 'Error: ' + error.message + '. Click Refresh to run simulations.';
+            }
+        }
+        
+        async function refreshSimulations() {
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('dashboard').style.display = 'none';
+            document.getElementById('error').style.display = 'none';
+            
+            try {
+                await fetch('/api/run');
+                await loadSimulations();
+            } catch (error) {
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('error').style.display = 'block';
+                document.getElementById('error').textContent = 'Error: ' + error.message;
+            }
+        }
+        
+        function updateDashboard() {
+            if (!simulationData || !simulationData[currentStrategy]) {
+                return;
+            }
+            
+            const data = simulationData[currentStrategy];
+            
+            // Update summary cards
+            updateSummaryCards(data);
+            
+            // Update charts
+            updateAllocationChart(data);
+            updateCumulativeChart(data);
+            updatePacingChart(data);
+            updatePacingRatioChart(data);
+            
+            // Update channel breakdown
+            updateChannelBreakdown(data);
+        }
+        
+        function updateSummaryCards(data) {
+            const summary = data.summary;
+            const cards = document.getElementById('summaryCards');
+            
+            cards.innerHTML = `
+                <div class="summary-card">
+                    <h3>Total Budget</h3>
+                    <div class="value">$${data.total_budget.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</div>
+                </div>
+                <div class="summary-card">
+                    <h3>Total Spent</h3>
+                    <div class="value">$${summary.total_spent.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</div>
+                </div>
+                <div class="summary-card">
+                    <h3>Total Periods</h3>
+                    <div class="value">${summary.total_periods}</div>
+                </div>
+                <div class="summary-card">
+                    <h3>Pacing Ratio</h3>
+                    <div class="value">${summary.pacing_summary.final_pacing_ratio.toFixed(2)}x</div>
+                </div>
+            `;
+        }
+        
+        function updateAllocationChart(data) {
+            const ctx = document.getElementById('allocationChart').getContext('2d');
+            
+            if (charts.allocation) {
+                charts.allocation.destroy();
+            }
+            
+            const datasets = data.channel_names.map((channel, idx) => {
+                const colors = ['#667eea', '#764ba2', '#f093fb', '#4facfe'];
+                return {
+                    label: channel,
+                    data: data.allocations[channel],
+                    backgroundColor: colors[idx % colors.length],
+                    borderColor: colors[idx % colors.length],
+                    borderWidth: 1
+                };
+            });
+            
+            charts.allocation = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: data.periods.map(p => {
+                        const date = new Date(p);
+                        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit' });
+                    }),
+                    datasets: datasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        intersect: false,
+                        mode: 'index'
+                    },
+                    scales: {
+                        x: {
+                            stacked: true,
+                            type: 'category',
+                            ticks: {
+                                maxRotation: 45,
+                                minRotation: 45,
+                                maxTicksLimit: 30,
+                                callback: function(value, index) {
+                                    // Show every 12th hour (twice per day) plus first and last
+                                    if (index === 0 || index % 12 === 0 || index === data.periods.length - 1) {
+                                        const date = new Date(data.periods[index]);
+                                        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit' });
+                                    }
+                                    return '';
+                                }
+                            },
+                            min: 0,
+                            max: data.periods.length - 1
+                        },
+                        y: {
+                            stacked: true,
+                            beginAtZero: true,
+                            ticks: {
+                                callback: function(value) {
+                                    return '$' + value.toFixed(2);
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'top'
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return context.dataset.label + ': $' + context.parsed.y.toFixed(2);
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        
+        function updateCumulativeChart(data) {
+            const ctx = document.getElementById('cumulativeChart').getContext('2d');
+            
+            if (charts.cumulative) {
+                charts.cumulative.destroy();
+            }
+            
+            const datasets = data.channel_names.map((channel, idx) => {
+                const colors = ['#667eea', '#764ba2', '#f093fb', '#4facfe'];
+                return {
+                    label: channel,
+                    data: data.cumulative_spending[channel],
+                    borderColor: colors[idx % colors.length],
+                    backgroundColor: colors[idx % colors.length] + '20',
+                    borderWidth: 2,
+                    fill: false,
+                    tension: 0.4
+                };
+            });
+            
+            charts.cumulative = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.periods.map(p => {
+                        const date = new Date(p);
+                        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit' });
+                    }),
+                    datasets: datasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        intersect: false,
+                        mode: 'index'
+                    },
+                    scales: {
+                        x: {
+                            type: 'category',
+                            ticks: {
+                                maxRotation: 45,
+                                minRotation: 45,
+                                maxTicksLimit: 30,
+                                callback: function(value, index) {
+                                    // Show every 12th hour (twice per day) plus first and last
+                                    if (index === 0 || index % 12 === 0 || index === data.periods.length - 1) {
+                                        const date = new Date(data.periods[index]);
+                                        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit' });
+                                    }
+                                    return '';
+                                }
+                            },
+                            min: 0,
+                            max: data.periods.length - 1
+                        },
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: function(value) {
+                                    return '$' + value.toFixed(2);
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'top'
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return context.dataset.label + ': $' + context.parsed.y.toFixed(2);
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        
+        function updatePacingChart(data) {
+            const ctx = document.getElementById('pacingChart').getContext('2d');
+            
+            if (charts.pacing) {
+                charts.pacing.destroy();
+            }
+            
+            charts.pacing = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.periods.map(p => {
+                        const date = new Date(p);
+                        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit' });
+                    }),
+                    datasets: [
+                        {
+                            label: 'Actual Spending',
+                            data: data.total_cumulative,
+                            borderColor: '#10b981',
+                            backgroundColor: '#10b98120',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.4
+                        },
+                        {
+                            label: 'Expected Spending',
+                            data: data.expected_spent,
+                            borderColor: '#ef4444',
+                            backgroundColor: '#ef444420',
+                            borderWidth: 2,
+                            borderDash: [5, 5],
+                            fill: false,
+                            tension: 0.4
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        intersect: false,
+                        mode: 'index'
+                    },
+                    scales: {
+                        x: {
+                            type: 'category',
+                            ticks: {
+                                maxRotation: 45,
+                                minRotation: 45,
+                                maxTicksLimit: 30,
+                                callback: function(value, index) {
+                                    // Show every 12th hour (twice per day) plus first and last
+                                    if (index === 0 || index % 12 === 0 || index === data.periods.length - 1) {
+                                        const date = new Date(data.periods[index]);
+                                        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit' });
+                                    }
+                                    return '';
+                                }
+                            },
+                            min: 0,
+                            max: data.periods.length - 1
+                        },
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: function(value) {
+                                    return '$' + value.toFixed(2);
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'top'
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return context.dataset.label + ': $' + context.parsed.y.toFixed(2);
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        
+        function updatePacingRatioChart(data) {
+            const ctx = document.getElementById('pacingRatioChart').getContext('2d');
+            
+            if (charts.pacingRatio) {
+                charts.pacingRatio.destroy();
+            }
+            
+            charts.pacingRatio = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.periods.map(p => {
+                        const date = new Date(p);
+                        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit' });
+                    }),
+                    datasets: [
+                        {
+                            label: 'Pacing Ratio',
+                            data: data.pacing_ratios,
+                            borderColor: '#f59e0b',
+                            backgroundColor: '#f59e0b20',
+                            borderWidth: 2,
+                            fill: true,
+                            tension: 0.4
+                        },
+                        {
+                            label: 'Target (1.0x)',
+                            data: data.pacing_ratios.map(() => 1.0),
+                            borderColor: '#6b7280',
+                            backgroundColor: 'transparent',
+                            borderWidth: 1,
+                            borderDash: [5, 5],
+                            pointRadius: 0
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        intersect: false,
+                        mode: 'index'
+                    },
+                    scales: {
+                        x: {
+                            type: 'category',
+                            ticks: {
+                                maxRotation: 45,
+                                minRotation: 45,
+                                maxTicksLimit: 30,
+                                callback: function(value, index) {
+                                    // Show every 12th hour (twice per day) plus first and last
+                                    if (index === 0 || index % 12 === 0 || index === data.periods.length - 1) {
+                                        const date = new Date(data.periods[index]);
+                                        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit' });
+                                    }
+                                    return '';
+                                }
+                            },
+                            min: 0,
+                            max: data.periods.length - 1
+                        },
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: function(value) {
+                                    return value.toFixed(2) + 'x';
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'top'
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return context.dataset.label + ': ' + context.parsed.y.toFixed(2) + 'x';
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        
+        function updateChannelBreakdown(data) {
+            const breakdown = document.getElementById('channelBreakdown');
+            const summary = data.summary;
+            
+            let html = '<h2>Channel Budget Breakdown</h2>';
+            
+            for (const [channel, amount] of Object.entries(summary.channel_breakdown)) {
+                const percentage = (amount / summary.total_allocated * 100).toFixed(1);
+                html += `
+                    <div class="channel-item">
+                        <span class="channel-name">${channel}</span>
+                        <span class="channel-amount">$${amount.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} (${percentage}%)</span>
+                    </div>
+                `;
+            }
+            
+            breakdown.innerHTML = html;
+        }
+    </script>
+</body>
+</html>
+
